@@ -1,0 +1,48 @@
+\section{Related Work}
+\label{sec:related}
+
+\para{Distribution drift detection.}
+Unsupervised drift detection in deployed ML systems has received growing attention.
+\citet{greco2024driftlens} propose \textsc{DriftLens}, which models embeddings from a classifier's penultimate
+layer as multivariate Gaussians and computes Fr\'{e}chet drift distance (FDD) between reference and incoming
+windows.
+Their method outperforms MMD, KS, and LSDD baselines on AG~News and 20~Newsgroups, but relies on the first
+two moments and assumes Gaussian-distributed embeddings---an assumption that fails for multi-modal point clouds.
+\citet{khaki2023uncovering} deploy an MMD-based sliding-window pipeline with bootstrap calibration on BERT
+embeddings of production text data, demonstrating high correlation between MMD scores and downstream accuracy
+degradation.
+However, their controlled experiments test only class-imbalance drift, leaving centroid-preserving drifts
+unexamined.
+\citet{kalinke2022mmdew} introduce MMDEW, an online change detector that maintains exponential windows with
+$O(\log^2 t)$ memory and runtime, achieving strong F1 across real-world datasets.
+All three approaches capture kernel mean embeddings or low-order moments and are insensitive to drifts that
+preserve these quantities.
+
+\para{Two-sample testing.}
+The drift detection problem is closely related to the two-sample testing literature.
+MMD with learned kernels~\cite{liu2020learning} and aggregated kernel tests~\cite{schrab2023mmd} improve
+test power by optimizing the kernel for the specific testing problem.
+Energy distance provides a kernel-free alternative with attractive theoretical properties.
+Classifier two-sample tests (C2ST) train a discriminative model to distinguish the two samples and use
+its accuracy as a test statistic~\cite{lopez2016revisiting}.
+These methods provide strong baselines but do not explicitly capture topological structure.
+
+\para{Topological data analysis in machine learning.}
+Persistent homology~\cite{edelsbrunner2010computational} has been applied to a variety of machine learning
+problems, including shape classification, time-series analysis~\cite{seversky2016time}, and anomaly
+detection~\cite{chen2024anomalous}.
+\citet{carriere2017sliced} introduce the sliced Wasserstein kernel for persistence diagrams, enabling
+kernel-based machine learning on topological summaries.
+Matryoshka representation learning~\cite{kusupati2022matryoshka} produces nested embeddings where any prefix
+is a valid representation, providing a natural interface for controlling the dimensionality of inputs to
+persistent homology computations.
+Despite these advances, persistent homology has not been applied to drift detection in NLP embedding streams.
+
+\para{Positioning of our work.}
+Unlike \citet{greco2024driftlens} and \citet{khaki2023uncovering}, who capture only low-order statistics,
+we use persistent homology to detect structural changes in embedding point clouds.
+Unlike prior TDA applications that focus on static classification or anomaly detection, we address the
+\emph{streaming} drift detection problem with fixed-window batch processing.
+We complement existing work by providing the first systematic evaluation of when topological features
+outperform classical detectors and when they do not, using carefully designed centroid-preserving
+drift scenarios that expose the limitations of moment-based methods.

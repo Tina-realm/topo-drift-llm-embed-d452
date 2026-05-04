@@ -1,0 +1,57 @@
+\section{Introduction}
+\label{sec:intro}
+
+Large language models are increasingly deployed in production systems where the input distribution evolves over time.
+A news classification model trained on 2023 articles encounters novel topics in 2024; a customer-intent classifier
+sees shifting user behavior as products change.
+When these shifts go undetected, model performance degrades silently, causing downstream failures that are costly
+to diagnose~\cite{khaki2023uncovering}.
+Drift detection---automatically flagging when the input distribution has changed---is therefore a critical component
+of any reliable ML deployment pipeline.
+
+Current drift detectors operate on embedding representations and measure divergence using low-order statistics.
+Centroid shift tracks the mean embedding; Fr\'{e}chet drift distance~\cite{greco2024driftlens} captures the first
+two moments under a Gaussian assumption; maximum mean discrepancy (MMD)~\cite{kalinke2022mmdew} compares kernel
+mean embeddings.
+These methods work well when drift introduces new classes or shifts the embedding centroid, but they are blind
+to drifts that reorganize the \emph{geometry} of the embedding space while preserving low-order statistics.
+Consider a customer-support classifier whose input distribution shifts from one subtopic mix to another within
+the same class, or a model whose inputs are paraphrased into a different style without changing the topic.
+Such centroid-preserving drifts alter the topological structure of the point cloud---the arrangement of clusters,
+the presence of loops, the connectivity pattern---without moving the mean or substantially changing the covariance.
+
+Persistent homology~\cite{edelsbrunner2010computational} provides a principled mathematical framework for
+capturing exactly this kind of structural information.
+By tracking connected components ($H_0$), loops ($H_1$), and higher-dimensional voids across a filtration
+of the point cloud, persistence diagrams encode multi-scale geometric features that are invisible to
+moment-based statistics.
+Despite the natural fit, no prior work has applied persistent homology to drift detection in LLM embedding streams.
+
+We address this gap with a comprehensive comparative study.
+We design three centroid-preserving drift scenarios---subtopic reweighting, style perturbation, and geometric
+reorganization---alongside four standard drift types, and evaluate 8 topological features against 6 classical
+baselines across 2 text classification datasets and 2 embedding models.
+Our main finding is that Wasserstein distance on $H_0$ persistence diagrams achieves AUC = 0.858 on geometric
+reorganization drift, outperforming the best classical baseline (\mmd, AUC = 0.782) by 7.6\% ($p < 0.001$).
+However, this advantage is scenario-specific: classical methods remain superior on subtopic reweighting,
+and all methods achieve only moderate detection power on style perturbation.
+
+Our contributions are:
+\begin{itemize}[leftmargin=*,itemsep=0pt,topsep=0pt]
+    \item We present the first systematic evaluation of persistent homology for distribution drift detection
+          in LLM embedding streams, covering 8 topological features and 6 classical baselines.
+    \item We design three centroid-preserving drift scenarios that expose blind spots of conventional detectors,
+          and demonstrate that Wasserstein distance on $H_0$ diagrams achieves a statistically significant
+          advantage on geometric reorganization drift (AUC 0.858 vs.\ 0.782, $p < 0.001$).
+    \item We conduct comprehensive ablations over window size, subsample size, and PCA dimensionality,
+          identifying optimal hyperparameters (window 50--100, subsample $\geq$100, PCA dimension 20)
+          and showing that topological methods run at 37--45~ms per window.
+    \item We provide an honest characterization of when topological methods help and when they do not,
+          offering practitioners a principled decision framework for drift detection method selection.
+\end{itemize}
+
+The remainder of this paper is organized as follows.
+\Secref{sec:related} reviews related work on drift detection and topological data analysis.
+\Secref{sec:method} describes our experimental methodology.
+\Secref{sec:results} presents results and ablation studies.
+\Secref{sec:discussion} discusses implications and limitations, and \secref{sec:conclusion} concludes.

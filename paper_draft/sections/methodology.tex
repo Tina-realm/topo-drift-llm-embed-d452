@@ -1,0 +1,108 @@
+\section{Methodology}
+\label{sec:method}
+
+\subsection{Problem Formulation}
+
+We consider a stream of text documents embedded into $\R^d$ by a pretrained sentence encoder $f$.
+A \newterm{reference window} $\gR = \{\vx_1, \ldots, \vx_n\} \subset \R^d$ captures the baseline distribution,
+and a \newterm{test window} $\gW = \{\vy_1, \ldots, \vy_n\}$ arrives at monitoring time.
+The drift detection problem is to decide whether $\gR$ and $\gW$ are drawn from the same distribution,
+\ie to test $H_0\!: P_{\gR} = P_{\gW}$ against $H_1\!: P_{\gR} \neq P_{\gW}$.
+We use a score function $s(\gR, \gW) \in \R$ and raise an alarm when $s$ exceeds a threshold $\tau$
+calibrated on held-out reference windows.
+
+\subsection{Datasets and Embedding Models}
+
+We use two text classification datasets:
+\begin{itemize}[leftmargin=*,itemsep=0pt,topsep=0pt]
+    \item \agnews (4 classes, 5{,}000 stratified samples)~\cite{zhang2015character}, a news topic
+          classification benchmark.
+    \item \newsgroups (20 classes, 5{,}000 random samples), a multi-topic discussion forum corpus
+          from scikit-learn.
+\end{itemize}
+
+Each dataset is embedded with two sentence-transformer models: \minilmsix (22M parameters, 384 dimensions)
+and \minilmthree (17M parameters, 384 dimensions), yielding 4 dataset--model configurations.
+
+\subsection{Drift Scenarios}
+\label{sec:drift_scenarios}
+
+We design 7 drift scenarios per dataset, including 3 centroid-preserving drifts that are specifically intended
+to challenge moment-based detectors.
+
+\para{Standard drifts.}
+(1)~\textbf{Abrupt topic drift}: 80\% of the test window switches to a single target class.
+(2)~\textbf{Gradual topic drift}: the target class fraction increases linearly from 10\% to 80\% over
+5 consecutive windows.
+(3)~\textbf{Domain shift}: reference windows draw from one set of classes (\eg comp.* newsgroups) and
+test windows from a disjoint set (\eg sci.* newsgroups).
+
+\para{Centroid-preserving drifts.}
+(4)~\textbf{Subtopic reweighting}: we split the target class into 2 subtopics via $k$-means clustering.
+The reference window contains a 50/50 split; the test window shifts to 90/10.
+Because both subtopics share the same class, the centroid moves minimally.
+(5)~\textbf{Style perturbation}: we add balanced opposing noise along a random direction in embedding space,
+preserving the centroid exactly while changing the point cloud geometry.
+(6)~\textbf{Geometric reorganization}: we shift each point 40\% toward the centroid of the next cluster,
+then re-center the entire window to preserve the mean exactly.
+This creates a topological change (merging of connected components, altered cluster structure) that is
+invisible to centroid-based methods.
+
+\para{Control.}
+(7)~\textbf{No-drift control}: uniform class distribution throughout, used for threshold calibration
+and false positive rate estimation.
+
+\subsection{Detection Methods}
+
+\para{Classical baselines (6).}
+We evaluate: (i)~centroid shift (L2 distance between window means),
+(ii)~covariance shift (Frobenius norm of covariance difference),
+(iii)~MMD with RBF kernel using the median heuristic for bandwidth selection,
+(iv)~energy distance,
+(v)~$k$NN distance shift ($k\!=\!5$, change in mean $k$-nearest-neighbor distance), and
+(vi)~classifier two-sample test (\cstest, logistic regression with 3-fold cross-validation AUC).
+
+\para{Topological features (8).}
+We compute Vietoris--Rips persistence diagrams using Ripser~\cite{bauer2021ripser} and extract:
+(i--ii)~persistence entropy for $H_0$ and $H_1$,
+(iii--iv)~Wasserstein-1 distance on persistence diagrams for $H_0$ and $H_1$~\cite{persim},
+(v--vi)~Betti curve L2 distance for $H_0$ and $H_1$,
+(vii)~persistence landscape L2 distance (first 3 landscapes, $H_1$), and
+(viii)~persistent homology dimension (PHD) for $H_0$.
+For Wasserstein distance, we compare the persistence diagram of the test window against the average
+reference diagram.
+All other TDA features are computed as scalar summaries of each window's diagram and compared via
+absolute difference from the reference mean.
+
+\subsection{Experimental Protocol}
+
+\para{Windowing.}
+We use a default window size of 100 embeddings.
+For each configuration, we compute scores on 10 reference windows to estimate the null distribution,
+set the detection threshold at the 95th percentile (targeting 5\% false positive rate),
+and evaluate on 10 test windows.
+
+\para{Preprocessing.}
+Before computing persistence diagrams, we apply PCA to reduce the embedding dimensionality from 384 to
+50 (default) and subsample each window to 100 points (default) to make Ripser tractable.
+The persistence diagram is computed once per window and shared across all 8 TDA features.
+
+\para{Evaluation.}
+Our primary metric is AUC (area under the ROC curve) computed across the 10 reference and 10 test windows
+per configuration.
+We report means and standard deviations across 5 random seeds (42, 123, 456, 789, 1011).
+We assess statistical significance via permutation tests with 1{,}000 permutations.
+We also report realized false positive rate (FPR) on held-out no-drift windows.
+
+\para{Ablations.}
+We ablate three key hyperparameters on the \agnews dataset with \minilmsix embeddings:
+window size $\in \{50, 100, 200, 400\}$,
+TDA subsample size $\in \{40, 80, 100, 160\}$, and
+PCA dimensions $\in \{20, 50, 100, \text{raw}~(384)\}$.
+Each ablation uses 3 random seeds.
+
+\para{Hardware.}
+All experiments run on CPU-only Linux (x86\_64, Python 3.12.8).
+Embedding time is approximately 5 minutes per dataset--model pair (5{,}000 texts, batch size 64).
+The main experiment completes in approximately 18 minutes (4 configurations $\times$ 5 seeds);
+ablations require an additional 35 minutes.

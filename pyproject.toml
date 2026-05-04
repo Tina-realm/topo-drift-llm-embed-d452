@@ -1,0 +1,30 @@
+[project]
+name = "research-workspace"
+version = "0.1.0"
+description = "Research workspace for topological drift detection experiments"
+requires-python = ">=3.10"
+dependencies = [
+    "datasets>=4.8.5",
+    "httpx>=0.28.1",
+    "matplotlib>=3.10.9",
+    "nlpaug>=1.1.11",
+    "numpy>=2.2.6",
+    "pandas>=2.3.3",
+    "persim>=0.3.8",
+    "pypdf>=6.10.2",
+    "requests>=2.33.1",
+    "ripser>=0.6.14",
+    "scikit-learn>=1.7.2",
+    "scipy>=1.15.3",
+    "seaborn>=0.13.2",
+    "sentence-transformers>=5.4.1",
+    "torch>=2.11.0",
+    "tqdm>=4.67.3",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["."]

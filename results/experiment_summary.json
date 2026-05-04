@@ -1,0 +1,43 @@
+{
+  "total_experiments": 1960,
+  "datasets": [
+    "ag_news",
+    "20newsgroups"
+  ],
+  "models": [
+    "minilm_l6",
+    "minilm_l3"
+  ],
+  "methods": [
+    "centroid_shift",
+    "covariance_shift",
+    "mmd_rbf",
+    "energy_distance",
+    "knn_distance",
+    "c2st",
+    "pers_entropy_h0",
+    "pers_entropy_h1",
+    "wasserstein_h0",
+    "wasserstein_h1",
+    "betti_curve_h0",
+    "betti_curve_h1",
+    "pers_landscape_h1",
+    "phd_h0"
+  ],
+  "drift_types": [
+    "no_drift",
+    "abrupt_topic",
+    "gradual_topic",
+    "domain_shift",
+    "subtopic_reweight",
+    "style_perturb",
+    "geo_reorg"
+  ],
+  "seeds": [
+    42,
+    123,
+    456,
+    789,
+    1011
+  ]
+}

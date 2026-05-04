@@ -1,0 +1,23 @@
+\section{Conclusion}
+\label{sec:conclusion}
+
+We present the first systematic evaluation of persistent homology for distribution drift detection
+in LLM embedding streams.
+Across 2 datasets, 2 embedding models, 7 drift scenarios, 14 detection methods, and 5 random seeds,
+we find that Wasserstein distance on $H_0$ persistence diagrams significantly outperforms the best
+classical baseline on geometric reorganization drift (AUC 0.858 vs.\ 0.782, $p < 0.001$)---a
+centroid-preserving drift that reorganizes cluster structure without shifting the mean.
+However, this advantage is scenario-specific: classical methods remain superior on subtopic
+reweighting, and all methods achieve only moderate detection power on style perturbation.
+Topological methods run at 37--45~ms per window, making them feasible for real-time monitoring.
+
+Our ablations identify optimal hyperparameters for topological drift detection: window size 50--100,
+subsample size $\geq$ 100, and PCA dimension 20.
+We recommend a hybrid approach---MMD-RBF as a fast general-purpose detector, supplemented by
+Wasserstein $H_0$ when topological drift is suspected.
+
+Future work should evaluate topological drift detection on production-scale streams with natural drift,
+test with architecturally diverse embedding models, implement online streaming versions, and investigate
+realistic style perturbation using text paraphrasing.
+Combining topological and classical features in an ensemble detector is a promising direction for
+achieving robust detection across all drift types.

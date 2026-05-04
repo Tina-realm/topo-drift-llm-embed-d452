@@ -1,0 +1,52 @@
+\section{Discussion}
+\label{sec:discussion}
+
+\para{When does persistent homology help?}
+Our results identify a clear niche for topological drift detection: drifts that reorganize the
+cluster structure of the embedding space without shifting the centroid.
+On geometric reorganization---where points migrate toward neighboring clusters while the mean is
+preserved---Wasserstein $H_0$ captures changes in the connected-component birth--death structure
+that kernel methods partially miss, achieving a 7.6\% AUC improvement over MMD-RBF ($p < 0.001$).
+On style perturbation, $H_1$ features (loops) provide a marginal advantage by detecting changes
+in the dispersion pattern of the point cloud.
+These scenarios, while synthetic, model real deployment situations: subtopic evolution within
+a class, paraphrasing attacks, or gradual reorganization of user behavior clusters.
+
+\para{When does persistent homology not help?}
+On subtopic reweighting, where the drift changes proportions within a class, covariance shift
+and MMD outperform all TDA methods.
+The 90/10 subtopic split creates a detectable change in the covariance matrix that classical
+methods capture directly, while TDA with subsampling (100 out of 100 points) lacks the resolution
+to distinguish the distributional change from noise.
+On standard drifts (abrupt topic change, domain shift), classical methods achieve perfect or
+near-perfect AUC, making TDA unnecessary overhead.
+Several TDA features---persistence entropy, Betti curves, persistence landscapes---consistently
+underperform, often near chance level (AUC $\approx$ 0.5).
+These features are too coarse to capture the drift signal: entropy collapses the full diagram
+to a single scalar, and Betti curves lose the pairing information that makes Wasserstein distance
+effective.
+
+\para{Practical recommendations.}
+For general-purpose monitoring, we recommend MMD-RBF as the default detector: it achieves AUC $\geq$ 0.72
+on all centroid-preserving drifts, runs at 30~ms per window, and requires no hyperparameter tuning
+beyond the median bandwidth heuristic.
+When topological drift is suspected (\eg model performance degrades but MMD does not fire),
+adding Wasserstein $H_0$ as a confirming signal costs only 45~ms per window.
+The optimal TDA configuration is window size 50--100, subsample $\geq$ 100, PCA dimension 20.
+A two-stage pipeline---MMD as a fast first pass, Wasserstein $H_0$ as a second opinion for
+ambiguous cases---balances sensitivity and computational cost.
+
+\para{Limitations.}
+Our study has several limitations.
+First, we use 5{,}000 samples per dataset for CPU feasibility; production deployments would
+operate on larger corpora.
+Second, the geometric reorganization drift shifts points 40\% toward neighboring clusters---a
+strong signal. More subtle reorganizations remain to be investigated.
+Third, our style perturbation uses additive noise rather than actual text paraphrasing, which
+would require LLM API calls for realistic evaluation.
+Fourth, both embedding models are MiniLM variants; testing with architecturally different models
+(\eg E5, BGE, BERT-base) would strengthen generalizability claims.
+Fifth, our FPR calibration is trivially satisfied by construction (95th percentile threshold);
+a more informative calibration test would use held-out streams with known drift timing.
+Finally, we evaluate only fixed-window batch detection; online streaming approaches such as
+MMDEW~\cite{kalinke2022mmdew} are not tested.

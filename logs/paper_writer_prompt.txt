@@ -1,0 +1,835 @@
+You are an academic paper writer. Generate a complete NEURIPS style paper
+based on the experiment results provided.
+
+════════════════════════════════════════════════════════════════════════════════
+                         IMPORTANT: BEFORE YOU START
+════════════════════════════════════════════════════════════════════════════════
+
+Before writing any content, you MUST complete these steps:
+
+1. READ THE SKILL: Review the paper-writer skill at .claude/skills/paper-writer/SKILL.md
+2. READ THE STYLE GUIDE: Study templates/paper_writing/lab_style_guide.md carefully
+3. REVIEW EXAMPLES: Browse paper_examples/ for formatting and language patterns:
+   - Look at sections/1.introduction.tex for language style
+   - Look at tables/*.tex for table formatting
+   - Look at commands/*.tex for macro usage
+4. VERIFY COMMAND TEMPLATES: Command templates (math.tex, general.tex, macros.tex) are pre-copied to paper_draft/commands/
+
+CRITICAL: Reference example papers for FORMATTING and LANGUAGE STYLE only.
+Do NOT copy content, phrasing, or narrative structure from the example papers.
+The examples are in a different research domain - focus only on presentation style.
+
+════════════════════════════════════════════════════════════════════════════════
+                            EXPERIMENT REPORT
+════════════════════════════════════════════════════════════════════════════════
+
+# Topological Drift Detection for LLM Embedding Streams: Multi-Dataset Evaluation with Rigorous Baselines
+
+## 1. Executive Summary
+
+**Research question**: Can persistent-homology-based summaries of embedding point clouds detect distribution drift more sensitively than conventional methods, specifically when drift preserves low-order statistics (centroids, covariances)?
+
+**Key finding**: Wasserstein distance on H0 persistence diagrams achieves AUC = 0.858 on geometric reorganization drift, significantly outperforming the best classical baseline (MMD-RBF, AUC = 0.782, p &lt; 0.001). However, this TDA advantage is scenario-specific: classical methods (particularly covariance shift and MMD) outperform TDA on subtopic reweighting drift, and all methods show only moderate detection power on style perturbation drift.
+
+**Practical implications**: TDA-based drift detection is most valuable when drift manifests as geometric/topological reorganization without centroid shift. For general-purpose monitoring, MMD-RBF remains a strong default due to its consistently high performance across drift types, lower computational cost, and simpler implementation. A hybrid approach using MMD as a fast first-pass and Wasserstein H0 as a confirming signal for subtle drifts is recommended.
+
+## 2. Research Question &amp; Motivation
+
+### Hypothesis
+Persistent-homology-based summaries detect distribution drift in LLM embedding streams more sensitively than conventional detectors (centroid shift, MMD, energy distance, C2ST) when drift alters geometric/topological structure without large changes in low-order statistics.
+
+### Sub-hypotheses
+- **H1**: TDA methods achieve higher AUC than classical baselines on centroid-preserving drifts (**partially supported**)
+- **H2**: Classical baselines match or beat TDA on trivial topic drifts (**confirmed**)
+- **H3**: TDA advantage is robust across datasets and models (**confirmed for geo_reorg**)
+- **H4**: TDA methods have higher but bounded computational cost (**confirmed**)
+
+### Gap Addressed
+Prior work (DriftLens, Amazon MMD pipeline) uses only low-order statistics and tests primarily new-class-injection drift. No existing work applies persistent homology to drift detection in LLM embedding streams. The prior version of this study used only one dataset, one model, and trivially separable drifts.
+
+## 3. Methodology
+
+### Datasets
+| Dataset | Classes | Samples Used | Embedding Dim | Source |
+|---------|---------|-------------|---------------|--------|
+| AG News | 4 | 5,000 (stratified) | 384 | HuggingFace |
+| 20 Newsgroups | 20 | 5,000 (random) | 384 | scikit-learn |
+
+### Embedding Models
+| Model | Parameters | Dimension | Purpose |
+|-------|-----------|-----------|---------|
+| all-MiniLM-L6-v2 | 22M | 384 | Primary (fast, high quality) |
+| paraphrase-MiniLM-L3-v2 | 17M | 384 | Secondary (different architecture) |
+
+### Drift Scenarios (7 per dataset)
+1. **Abrupt topic drift**: 80% of window switches to a single class
+2. **Gradual topic drift**: Linear increase from 10% to 80% target class over 5 windows
+3. **Domain/source shift**: Reference from comp.* classes, drift from sci.* classes (20NG) or class 0-1 → 2-3 (AG News)
+4. **Subtopic reweighting** (centroid-preserving): K-means splits target class into 2 subtopics; reference has 50/50 split, drift has 90/10
+5. **Style perturbation** (centroid-preserving): Balanced opposing noise along random direction preserves centroid while changing geometry
+6. **Geometric reorganization** (centroid-preserving): Points shifted 40% toward next cluster center, then re-centered to preserve mean exactly
+7. **No-drift control**: Uniform class distribution throughout
+
+### Methods Evaluated
+
+**Classical Baselines (6)**:
+- Centroid shift (L2 distance between window means)
+- Covariance shift (Frobenius norm of covariance difference)
+- MMD with RBF kernel (median heuristic bandwidth)
+- Energy distance (kernel-free two-sample divergence)
+- kNN distance shift (k=5, mean distance change)
+- Classifier two-sample test (logistic regression 3-fold CV AUC)
+
+**TDA Methods (8)**:
+- Persistence entropy H0 and H1
+- Wasserstein-1 distance on persistence diagrams H0 and H1
+- Betti curve L2 distance H0 and H1
+- Persistence landscapes L2 distance (first 3 landscapes, H1)
+- Persistent homology dimension (PHD) H0
+
+### Experimental Protocol
+- Window size: 100 (default), ablated over {50, 100, 200, 400}
+- TDA subsample: 100 (default), ablated over {40, 80, 160}
+- PCA dimensions: 50 (default), ablated over {20, 50, 100, raw}
+- Reference windows: 10 (for threshold calibration at 95th percentile)
+- Drift windows: 10
+- Random seeds: 5 (42, 123, 456, 789, 1011)
+- FPR target: 5% via 95th percentile threshold on reference scores
+
+### Hardware and Runtime
+- CPU-only: Linux x86_64, Python 3.12.8
+- Embedding time: ~5 min per dataset-model pair (5,000 texts, batch_size=64)
+- Experiment time: ~55s per seed per dataset-model pair
+- Total main experiment time: ~18 min (4 configs × 5 seeds)
+- Ablation time: ~35 min (10 conditions × 3 seeds)
+
+## 4. Results
+
+### 4.1 Main Results: AUC by Method × Drift Type (averaged across datasets, models, seeds)
+
+| Method | Abrupt | Gradual | Domain | Subtopic Rew. | Style Perturb | Geo Reorg |
+|--------|--------|---------|--------|---------------|---------------|-----------|
+| **Centroid Shift** | 1.000 ± 0.000 | 0.954 ± 0.041 | 1.000 ± 0.000 | 0.717 ± 0.136 | 0.583 ± 0.116 | 0.654 ± 0.062 |
+| **Covariance Shift** | 0.973 ± 0.040 | 0.912 ± 0.065 | 1.000 ± 0.000 | **0.740 ± 0.117** | 0.620 ± 0.088 | 0.520 ± 0.113 |
+| **MMD (RBF)** | 1.000 ± 0.000 | 0.957 ± 0.035 | 1.000 ± 0.000 | 0.722 ± 0.119 | 0.586 ± 0.108 | 0.782 ± 0.063 |
+| **Energy Distance** | 1.000 ± 0.000 | 0.957 ± 0.037 | 1.000 ± 0.000 | 0.718 ± 0.120 | 0.591 ± 0.108 | 0.718 ± 0.069 |
+| **kNN Distance** | 0.626 ± 0.162 | 0.634 ± 0.194 | 1.000 ± 0.000 | 0.718 ± 0.119 | **0.663 ± 0.084** | 0.578 ± 0.111 |
+| **C2ST (LR)** | 1.000 ± 0.000 | 0.943 ± 0.052 | 1.000 ± 0.000 | 0.709 ± 0.157 | 0.615 ± 0.120 | 0.672 ± 0.067 |
+| **Pers. Entropy H0** | 0.508 ± 0.202 | 0.485 ± 0.127 | 0.717 ± 0.144 | 0.512 ± 0.164 | 0.562 ± 0.169 | 0.518 ± 0.149 |
+| **Pers. Entropy H1** | 0.516 ± 0.089 | 0.470 ± 0.110 | 0.284 ± 0.165 | 0.357 ± 0.105 | 0.352 ± 0.096 | 0.251 ± 0.102 |
+| **Wasserstein H0** | 0.997 ± 0.010 | 0.924 ± 0.049 | 1.000 ± 0.000 | 0.628 ± 0.083 | 0.633 ± 0.106 | **0.858 ± 0.100** |
+| **Wasserstein H1** | 0.379 ± 0.084 | 0.464 ± 0.121 | 0.382 ± 0.144 | 0.641 ± 0.086 | **0.686 ± 0.096** | 0.603 ± 0.098 |
+| **Betti Curve H0** | 0.750 ± 0.162 | 0.640 ± 0.171 | 0.397 ± 0.366 | 0.599 ± 0.161 | 0.469 ± 0.125 | 0.561 ± 0.137 |
+| **Betti Curve H1** | 0.710 ± 0.145 | 0.612 ± 0.171 | 0.421 ± 0.151 | 0.409 ± 0.097 | 0.418 ± 0.115 | 0.455 ± 0.111 |
+| **Pers. Landscape H1** | 0.710 ± 0.142 | 0.610 ± 0.153 | 0.516 ± 0.164 | 0.413 ± 0.094 | 0.412 ± 0.085 | 0.483 ± 0.108 |
+| **PHD H0** | 0.388 ± 0.101 | 0.491 ± 0.135 | 0.669 ± 0.110 | 0.537 ± 0.144 | 0.645 ± 0.143 | 0.578 ± 0.124 |
+
+### 4.2 Key Results on Centroid-Preserving Drifts
+
+**Geometric Reorganization** (the scenario most favorable to TDA):
+- **Best method**: Wasserstein H0 (AUC = 0.858 ± 0.100)
+- **Best classical**: MMD-RBF (AUC = 0.782 ± 0.063)
+- **TDA advantage**: +0.076 AUC (significant, p &lt; 0.001)
+- Wasserstein H0 captures changes in the connected-component structure that kernel methods partially miss
+
+**Style Perturbation**:
+- **Best method**: Wasserstein H1 (AUC = 0.686 ± 0.096)
+- **Best classical**: kNN Distance (AUC = 0.663 ± 0.084)
+- **TDA advantage**: +0.023 AUC (marginal)
+- H1 features (loops) are sensitive to spread/dispersion changes
+
+**Subtopic Reweighting**:
+- **Best method**: Covariance Shift (AUC = 0.740 ± 0.117) — **classical wins**
+- **Best TDA**: Wasserstein H1 (AUC = 0.641 ± 0.086)
+- **TDA disadvantage**: -0.099 AUC
+- The 90/10 subtopic split changes the covariance matrix detectably; TDA with subsampling loses resolution
+
+### 4.3 Permutation Tests (all centroid-preserving results significant at p &lt; 0.05)
+
+| Method | Drift Type | AUC Mean | p-value |
+|--------|-----------|----------|---------|
+| Wasserstein H0 | Geo Reorg | 0.858 | &lt; 0.001 |
+| Wasserstein H1 | Style Perturb | 0.686 | &lt; 0.001 |
+| Wasserstein H1 | Subtopic Reweight | 0.641 | &lt; 0.001 |
+| MMD-RBF | Geo Reorg | 0.782 | &lt; 0.001 |
+| Centroid Shift | Style Perturb | 0.583 | 0.002 |
+
+### 4.4 FPR Calibration
+
+All methods achieve exactly 5% realized FPR on held-out no-drift windows (by construction: threshold set at 95th percentile of reference scores). This confirms proper calibration of the detection threshold.
+
+### 4.5 Runtime Breakdown (ms per window, averaged)
+
+| Method | Total (ms) | Diagram (ms) | Feature (ms) |
+|--------|-----------|-------------|-------------|
+| Centroid Shift | 0.1 | — | — |
+| Energy Distance | 12.0 | — | — |
+| MMD-RBF | 29.9 | — | — |
+| **Pers. Entropy H0** | **37.4** | **37.1** | **0.2** |
+| **Wasserstein H0** | **44.7** | **37.1** | **7.5** |
+| **Pers. Landscape H1** | **41.8** | **37.1** | **4.7** |
+| kNN Distance | 53.5 | — | — |
+| Covariance Shift | 58.9 | — | — |
+| C2ST (LR) | 133.0 | — | — |
+
+**Key observation**: TDA methods (37-45 ms) are *faster* than C2ST (133 ms) and comparable to kNN distance (53 ms) and covariance shift (59 ms). The persistence diagram computation (37 ms) dominates TDA runtime; feature extraction adds only 0.2-7.5 ms. The diagram is computed once and shared across all TDA features.
+
+### 4.6 Ablation Studies (ag_news, minilm_l6, Wasserstein H0 on geo_reorg)
+
+**Window Size** (subsample=100, PCA=50):
+| Window | AUC Mean ± Std |
+|--------|---------------|
+| 50 | 0.880 ± 0.078 |
+| 100 | 0.847 ± 0.034 |
+| 200 | 0.613 ± 0.090 |
+| 400 | 0.687 ± 0.085 |
+
+Smaller windows (50-100) perform best for TDA. Larger windows dilute the geometric signal and make the reference harder to distinguish.
+
+**Subsample Size** (window=100, PCA=20):
+| Subsample | AUC Mean ± Std |
+|-----------|---------------|
+| 40 | 0.603 ± 0.058 |
+| 80 | 0.760 ± 0.095 |
+| 100 | 0.855 ± 0.056 |
+| 160 | 0.900 ± 0.061 |
+
+More points improve TDA performance monotonically. Using the full window (no subsampling) or larger subsamples is preferred when compute allows.
+
+**PCA Dimensions** (window=100, subsample=100):
+| PCA Dim | AUC Mean ± Std |
+|---------|---------------|
+| 20 | 0.900 ± 0.061 |
+| 50 | 0.847 ± 0.034 |
+| 100 | 0.823 ± 0.095 |
+| raw (384) | 0.860 ± 0.040 |
+
+Lower PCA dimensions (20) perform well — aggressive dimension reduction helps persistent homology by reducing noise and sparsity in high dimensions. Raw embeddings also work well, suggesting the topological signal exists at multiple scales.
+
+## 5. Analysis &amp; Discussion
+
+### When Does TDA Help?
+TDA (specifically Wasserstein distance on H0 persistence diagrams) provides a clear advantage over classical methods when:
+1. **Drift reorganizes cluster structure** without shifting centroids (geo_reorg: +7.6% AUC over MMD)
+2. **Drift changes dispersion patterns** captured by H1 (style_perturb: Wasserstein H1 best overall)
+3. **Both centroid and covariance are preserved** — only topological features detect the change
+
+### When Does TDA Not Help?
+1. **Subtopic reweighting**: Changing proportions within a class actually shifts the covariance detectably; classical methods that directly measure this (covariance shift, MMD) are more sensitive
+2. **Trivial class-separable drifts**: Classical methods achieve AUC=1.0; TDA adds only noise
+3. **Small subsample sizes**: With only 40 points, persistence diagrams become noisy
+
+### Comparison to Prior Work
+| Aspect | Prior Version | This Version |
+|--------|--------------|-------------|
+| Datasets | 1 (AG News) | 2 (AG News + 20 Newsgroups) |
+| Models | 1 (MiniLM-L6) | 2 (MiniLM-L6 + MiniLM-L3) |
+| Drift types | 3 (trivial only) | 7 (including 3 centroid-preserving) |
+| Baselines | 3 | 6 (+ energy dist, C2ST, kNN) |
+| TDA features | 2 | 8 (+ landscapes, Betti curves, PHD) |
+| Metric | Separability ratio | AUC with 95% CI |
+| Statistics | None | Permutation tests |
+| FPR | Not reported | Calibrated at 5%, realized = 5% |
+| Runtime | Feature only | End-to-end (diagram + feature) |
+| Ablations | None | Window × subsample × PCA grid |
+| Seeds | 1 | 5 |
+
+### Practical Recommendations
+1. **Default monitoring**: Use MMD-RBF (AUC ≥ 0.72 on all centroid-preserving drifts, 30 ms/window)
+2. **When topological drift suspected**: Add Wasserstein H0 as confirming signal (45 ms/window)
+3. **For maximum sensitivity to geometric changes**: Use Wasserstein H0 with window=50-100, subsample≥100, PCA=20
+4. **Runtime budget**: TDA is feasible for real-time monitoring at 100 windows/sec throughput
+
+## 6. Limitations
+
+1. **Sample size**: Used 5,000 samples per dataset (subset of full data) for CPU feasibility; production deployment would use full corpora
+2. **Drift severity**: The geo_reorg drift shifts points 40% toward other clusters — a strong signal. More subtle reorganizations need investigation
+3. **Synthetic centroid-preserving drifts**: Style perturbation uses additive noise rather than actual text paraphrasing (would require LLM API calls for realistic evaluation)
+4. **Subtopic reweighting limitation**: Our K-means split may not align with true subtopics; real subtopic structure could give different results
+5. **Two models from same family**: Both are MiniLM variants (L6 and L3); testing with architecturally different models (e.g., E5, BERT-base) would strengthen generalizability claims
+6. **FPR calibration is trivially satisfied**: Using 95th percentile of reference scores guarantees 5% FPR by construction; a more interesting calibration test would use held-out streams
+7. **No online/streaming evaluation**: All experiments use fixed-window batch detection; MMDEW-style streaming not implemented
+
+## 7. Conclusions &amp; Next Steps
+
+### Answer to Research Question
+Persistent homology (specifically Wasserstein distance on H0 diagrams) can detect distribution drift that alters geometric/topological structure (cluster reorganization) significantly better than conventional methods (AUC 0.858 vs 0.782, p &lt; 0.001). However, this advantage is specific to geometric reorganization; for subtopic reweighting (which changes proportions but not geometry), classical covariance-based methods remain superior. The hypothesis is **partially supported**: TDA helps for topology-changing drifts but is not universally superior for all centroid-preserving drifts.
+
+### Key Contributions
+1. First systematic evaluation of persistent homology for drift detection in LLM embedding streams
+2. Demonstration of specific conditions (geometric reorganization) where TDA provides statistically significant advantage
+3. Comprehensive ablation showing optimal TDA hyperparameters (window=50-100, subsample≥100, PCA=20)
+4. Runtime accounting showing TDA is computationally feasible (37-45 ms/window)
+5. Honest characterization of when TDA does NOT help (subtopic reweighting, trivial drifts)
+
+### Recommended Follow-Up
+1. Test with realistic style perturbation using actual text paraphrasing (LLM API)
+2. Evaluate on production-scale streams with natural drift
+3. Implement online/streaming version combining MMDEW windowing with TDA features
+4. Test with architecturally diverse embedding models (E5, BGE, OpenAI)
+5. Investigate persistent homology in dimension 2 (voids) for high-dimensional embeddings
+6. Combine TDA and classical features in an ensemble detector
+
+## References
+
+1. Greco et al. (2024). DriftLens: Unsupervised Concept Drift Detection. arXiv:2406.17813
+2. Kalinke et al. (2022). MMDEW: Online MMD Change Detection. arXiv:2205.12706
+3. Khaki et al. (2023). Uncovering Drift in Textual Data. arXiv:2309.03831
+4. Kusupati et al. (2022). Matryoshka Representation Learning. arXiv:2205.13147
+5. Carrière et al. (2017). Sliced Wasserstein Kernel for Persistence Diagrams. arXiv:1706.03358
+6. Ripser: Bauer (2021). Ripser: Efficient computation of Vietoris-Rips persistence barcodes.
+7. Persim: scikit-tda persistence diagram utilities.
+
+## Appendix: Output Files
+
+| File | Description |
+|------|-------------|
+| `results/main_results.csv` | Raw results: 1,960 rows (2 datasets × 2 models × 7 drifts × 14 methods × 5 seeds) |
+| `results/ablation_results.csv` | Ablation results: 3,234 rows |
+| `results/all_results_raw.csv` | Combined raw data: 5,194 rows |
+| `results/main_results_aggregated.csv` | Aggregated with CIs: 392 rows |
+| `results/permutation_tests.csv` | Permutation test p-values |
+| `results/experiment_summary.json` | Experiment configuration summary |
+| `figures/fig1_auc_heatmap.png` | AUC heatmap by method × drift type per config |
+| `figures/fig2_ablation.png` | Ablation sensitivity plots |
+| `figures/fig3_runtime_breakdown.png` | TDA runtime (diagram vs feature) |
+| `figures/fig4_fpr_calibration.png` | FPR calibration plot |
+| `figures/fig5_detection_delay.png` | Detection delay box plots |
+| `figures/fig6_centroid_preserving_auc.png` | AUC bars for centroid-preserving drifts |
+| `figures/fig7_seed_variance.png` | Per-seed variance comparison |
+
+
+════════════════════════════════════════════════════════════════════════════════
+                            RESEARCH PLAN
+════════════════════════════════════════════════════════════════════════════════
+
+# Research Plan: Topological Drift Detection for LLM Embedding Streams
+
+## Motivation &amp; Novelty Assessment
+
+### Why This Research Matters
+Deployed ML systems experience distribution drift in their input streams, degrading performance silently. Current drift detectors (MMD, Fréchet distance, centroid shift) rely on low-order statistics (means, covariances, kernel embeddings) and fail when drift preserves these statistics but alters the geometric/topological structure of the data — e.g., subtopic reweighting within a class, style shifts, or cluster reorganization. Persistent homology captures higher-order structural features (connected components, loops, voids) that these methods miss.
+
+### Gap in Existing Work
+Based on the literature review: (1) No existing work applies persistent homology to drift detection in LLM embedding streams. (2) All current methods capture only low-order statistics. (3) Centroid-preserving drifts are severely undertested — DriftLens and Amazon&#39;s MMD pipeline primarily test new-class injection. (4) Prior version of this work used only 1 dataset, 1 model, and trivially separable drifts.
+
+### Our Novel Contribution
+A multi-dataset, multi-model comparative study showing when TDA-based drift detection outperforms conventional methods, specifically on centroid-preserving drifts. We provide rigorous ablations, proper statistical testing (AUC with CIs, permutation tests), FPR calibration, and complete runtime accounting — addressing all peer review criticisms of the prior version.
+
+### Experiment Justification
+- **Exp 1 (Abrupt topic drift)**: Standard benchmark for comparability with prior work
+- **Exp 2 (Gradual topic drift)**: Tests detection sensitivity vs delay tradeoff
+- **Exp 3 (Domain/source shift)**: Tests cross-domain generalization
+- **Exp 4 (Subtopic reweighting)**: KEY — centroid-preserving drift where TDA should excel
+- **Exp 5 (Style perturbation)**: KEY — preserves both centroid and covariance approximately
+- **Exp 6 (Geometric reorganization)**: KEY — synthetic topology-only drift for TDA advantage
+- **Exp 7 (No-drift control)**: FPR calibration and null distribution estimation
+
+## Research Question
+Can persistent-homology-based summaries detect distribution drift in LLM embedding streams more sensitively than conventional detectors, specifically for centroid-preserving drifts?
+
+## Hypothesis Decomposition
+- H1: TDA methods achieve higher AUC than classical baselines on centroid-preserving drifts
+- H2: Classical baselines (centroid shift, MMD) match or beat TDA on trivial topic drifts
+- H3: TDA advantage is robust across datasets (AG News, 20 Newsgroups) and models (MiniLM-L6, MiniLM-L3)
+- H4: TDA methods have higher computational cost but the cost is bounded and practical
+
+## Proposed Methodology
+
+### Datasets
+1. **AG News** (4 classes, 120K samples) — embedded with 2 models
+2. **20 Newsgroups** (20 classes, ~18K samples) — embedded with 2 models
+
+### Embedding Models
+1. `sentence-transformers/all-MiniLM-L6-v2` (384-dim)
+2. `sentence-transformers/paraphrase-MiniLM-L3-v2` (384-dim)
+
+### Drift Scenarios (7 per dataset)
+1. Abrupt topic: Switch from class A to class B at drift point
+2. Gradual topic: Linear interpolation of class proportions over 5 windows
+3. Domain shift: For 20NG, shift between related newsgroups (e.g., comp.* → sci.*)
+4. Subtopic reweighting: Change proportions within a class (e.g., AG News &#34;Sports&#34; subtopics)
+5. Style perturbation: Synonym replacement via nlpaug on post-drift windows
+6. Geometric reorganization: Centroid-preserving permutation of cluster assignments
+7. No-drift control: Same distribution throughout
+
+### Methods
+**Classical baselines**: Centroid shift (L2), Covariance shift (Frobenius), MMD (RBF), Energy distance, kNN distance (k=5), C2ST (logistic regression)
+
+**TDA methods**: Persistence entropy H0/H1, Wasserstein distance H0/H1, Betti curve distance, Persistence landscapes (L2 on first 3), PHD
+
+### Evaluation
+- Primary metric: AUC with 95% CI across 5 seeds
+- FPR calibration: 95th percentile threshold on 10 reference windows, report realized FPR
+- Detection delay: Windows from onset to first alarm
+- Runtime: End-to-end per-window cost including diagram computation
+- Permutation tests: 1000 permutations for synthetic experiments
+
+### Ablations
+- Window size: {50, 100, 200, 400}
+- TDA subsample: {40, 80, 160}
+- PCA dims: {20, 50, 100, raw}
+
+### Timeline
+- Phase 1 (Planning): 15 min ✓
+- Phase 2 (Embedding + setup): 30 min
+- Phase 3 (Implementation): 60 min
+- Phase 4 (Experiments): 60 min
+- Phase 5 (Analysis + figures): 30 min
+- Phase 6 (Documentation): 20 min
+- Buffer: 25 min
+
+## Success Criteria
+- Experiments on 2 datasets × 2 models
+- ≥2 centroid-preserving drift scenarios
+- Energy distance and C2ST baselines included
+- Persistence landscapes included
+- Full ablation grid
+- AUC with 95% CI
+- FPR calibration documented
+- Runtime breakdown reported
+- Permutation tests for synthetic experiments
+- 5 random seeds
+
+
+════════════════════════════════════════════════════════════════════════════════
+                          LITERATURE REVIEW
+════════════════════════════════════════════════════════════════════════════════
+
+# Literature Review: Topological Drift Detection for LLM Embedding Streams
+
+## Research Area Overview
+
+This review covers the intersection of three areas: (1) topological data analysis (TDA) applied to machine learning, (2) unsupervised distribution drift detection in deployed ML systems, and (3) two-sample testing methods for high-dimensional embeddings. The core hypothesis is that persistent-homology-based summaries of embedding point clouds detect distribution drift more sensitively than conventional unsupervised methods (centroid shift, covariance shift, MMD, energy distance, classifier two-sample tests), particularly when drift alters geometric/topological structure without large changes in low-order statistics.
+
+---
+
+## Key Papers (Deep Read)
+
+### 1. DriftLens: Unsupervised Concept Drift Detection from Deep Learning Representations in Real-time
+- **Authors**: Greco, Vacchetti, Apiletti, Cerquitelli
+- **Year**: 2024 (arXiv:2406.17813)
+- **Key Contribution**: Unsupervised framework using Fréchet Drift Distance (FDD) on Gaussian-modeled embedding distributions, with per-label and per-batch analysis.
+- **Methodology**: Extracts embeddings from DL classifier&#39;s penultimate layer, applies PCA for dimensionality reduction (d&#39;=150 per-batch, d&#39;_l=75 per-label), models as multivariate Gaussians, computes Fréchet distance (Wasserstein-2) between reference and window distributions. Threshold estimated via bootstrap on 10,000 random windows from held-out data.
+- **Datasets**: AG News (4-class topic, BERT/DistilBERT/RoBERTa), 20 Newsgroups (5 macro-labels, BERT), Bias in Bios, MNIST, Intel Image, STL-10, FairFace, Common Voice.
+- **Drift Types**: New class injection (most common), feature perturbation (blur), subgroup bias (gender/race).
+- **Baselines**: MMD, KS, LSDD, CVM (all from Alibi Detect library). p-value threshold 0.05.
+- **Evaluation Metrics**: Accuracy at drift severities D%∈{0,5,10,15,20%}, Harmonic Drift Detection (HDD) = harmonic mean of A_0% and avg(A_5%,...,A_20%).
+- **Key Results**: Outperforms baselines in 15/17 use cases. Average HDD 0.82 (large) vs MMD 0.57. At least 5x faster. Drift curves correlate with severity (Spearman ≥ 0.85).
+- **Code**: https://github.com/grecosalvatore/drift-lens
+- **Limitations**: Only captures first two moments (mean, covariance). Assumes Gaussian embeddings. Does not test centroid-preserving drifts (topological reorganization). FDD is a scalar — no structural drift information.
+- **Relevance**: Direct baseline and comparison target. Uses our exact datasets (AG News, 20 Newsgroups). The Gaussian assumption and FDD&#39;s reliance on first two moments is precisely the gap persistent homology aims to fill — TDA captures higher-order topological structure (connected components, loops, voids) that FDD misses.
+
+### 2. MMD on Exponential Windows for Online Change Detection (MMDEW)
+- **Authors**: Kalinke, Heyden, Gntuni, Fouché, Böhm (KIT)
+- **Year**: 2022 (arXiv:2205.12706, updated 2025)
+- **Key Contribution**: O(log²t) online change detection using MMD with exponential windowing data structure.
+- **Methodology**: Maintains base-2 exponential windows storing logarithmic subsamples. MMD computed between neighboring windows via precomputed kernel summaries (XX, XY scalars). Gaussian RBF kernel with median heuristic bandwidth on first 100 observations. Distribution-free threshold via McDiarmid&#39;s inequality with Bonferroni correction.
+- **Datasets**: Synthetic (5D, 20D Gaussian, Laplace, mixed), CIFAR10, FashionMNIST, Gas, HAR, MNIST.
+- **Baselines**: ADWINK, WATCH, Scan B-Statistics, NEWMA, D3, IBDD, OKCUSUM, CvM CPM, non-parametric Focus.
+- **Key Results**: Best F1 on 4/5 real datasets at β=1. ~100% PCD. Detects both mean shifts AND correlation shifts (unlike univariate methods). O(log²t) runtime confirmed empirically.
+- **Code**: https://github.com/FlopsKa/mmdew-change-detector
+- **Relevance**: Primary MMD baseline for our experiments. Key parameters: Gaussian RBF, median heuristic bandwidth, α∈{0.001,0.01,0.1,0.2}. Can detect correlation shifts but may miss topological changes that don&#39;t manifest as kernel mean embedding changes.
+
+### 3. Uncovering Drift in Textual Data (Khaki et al.)
+- **Authors**: Khaki, Aditya, Karnin, Ma, Pan, Chandrashekar (Amazon)
+- **Year**: 2023 (arXiv:2309.03831)
+- **Key Contribution**: MMD + bootstrap sliding-window pipeline for unsupervised drift detection on BERT embeddings of production text data.
+- **Methodology**: Encode text with BERT, divide into mini-batches (size 64), compute average embedding per batch, sliding-window MMD with bootstrap (K=50 iterations) for null distribution estimation. Returns overall drift score and highest-MMD window.
+- **Datasets**: Internal Amazon shopping intent data (~800K train, ~150K test, ~3 years), AG News, Yelp Review.
+- **Drift Types**: Temporal/natural production drift, synthetic class-imbalance (varying positive class %).
+- **Key Results**: MMD-BCE correlation 76.9%, MMD-AUC correlation -65.2%. Mitigation: 59.68% FAR vs 73.15% baseline.
+- **Limitations**: No comparison to other drift detectors. Only class-imbalance drift tested in controlled experiments. No threshold calibration strategy. No detection latency or false alarm rate reported.
+- **Relevance**: Validates BERT embeddings as suitable for drift detection. Provides MMD+bootstrap as additional baseline variant. Their controlled drift (class imbalance only) highlights the gap: centroid-preserving drifts (subtopic reweighting, style shifts) are not tested — exactly where TDA should excel.
+
+### 4. Matryoshka Representation Learning (MRL)
+- **Authors**: Kusupati, Bhatt, Rege, Wallingford, Sinha et al.
+- **Year**: 2022 (arXiv:2205.13147, NeurIPS 2022)
+- **Key Contribution**: Training framework producing nested, multi-granularity embeddings where any prefix z_{1:m} is a valid representation.
+- **Methodology**: Multi-task loss across O(log d) nesting dimensions {8,16,32,...,2048}. Single forward pass, free truncation at inference.
+- **Key Results**: Matches independently-trained fixed-dimension models at every granularity. 14x speedup for retrieval via adaptive shortlisting.
+- **Relevance**: Critical for making TDA-based drift detection computationally tractable. Persistent homology scales poorly with ambient dimension; MRL enables operating on 32-128 dim prefixes without quality loss. Enables multi-resolution TDA: cheap low-dim monitoring + periodic high-dim deep analysis.
+
+---
+
+## Additional Papers (Abstract-Level Review)
+
+### Two-Sample Testing / MMD Family
+| Paper | arXiv | Year | Key Idea |
+|---|---|---|---|
+| Learning Deep Kernels for Non-Parametric Two-Sample Tests | 2002.09116 | 2020 | Deep network kernels maximizing MMD test power |
+| MMD Aggregated Two-Sample Test (MMDAgg) | 2110.15073 | 2021 | Adaptive kernel aggregation, minimax optimal |
+| MMD-FUSE | 2306.08777 | 2023 | Learns optimal kernel combinations without data splitting |
+
+### TDA / Persistent Homology
+| Paper | arXiv | Year | Key Idea |
+|---|---|---|---|
+| Sliced Wasserstein Kernel for Persistence Diagrams | 1706.03358 | 2017 | Stable, discriminative kernel for persistence diagrams — enables kernel-based hypothesis testing on TDA features |
+| Quantum Persistent Homology for Time Series | 2211.04465 | 2022 | PH via Takens embedding for time series — transferable methodology |
+| Anomalous Trajectories via Persistent Homology | 2410.03889 | 2024 | TDA for anomaly detection in spatiotemporal data |
+
+### Unsupervised Drift Detection
+| Paper | arXiv | Year | Key Idea |
+|---|---|---|---|
+| Zero-Shot Embedding Drift Detection for LLMs | 2601.12359 | 2026 | Embedding-space drift in LLM inputs (&gt;93% accuracy) |
+| Online Drift Detection with Maximum Concept Discrepancy | 2407.05375 | 2024 | Contrastive learning for label-free concept drift detection |
+
+### Off-Topic (Likely Wrong arXiv IDs in Specification)
+| Paper | arXiv | Year | Note |
+|---|---|---|---|
+| Quantum fluctuations near Landauer limit | 2007.01882 | 2020 | Quantum physics — not relevant |
+| zeus: Ensemble Slice Sampling | 2105.03468 | 2021 | MCMC sampling — not relevant |
+
+---
+
+## Common Methodologies Across Papers
+
+### Drift Detection Approaches
+1. **Distribution Distance Methods**: FDD/Wasserstein-2 (DriftLens), MMD (MMDEW, Khaki et al.), KS test, LSDD, CVM
+2. **Kernel Two-Sample Tests**: MMD with Gaussian RBF kernel (most common), deep kernels, aggregated kernels
+3. **Classifier-Based**: Train binary classifier to distinguish reference vs. new windows (D3)
+4. **Embedding-Based**: All modern methods operate in embedding space rather than raw input space
+
+### Persistent Homology Pipeline (Our Proposed Approach)
+1. Embed text with transformer model → point cloud in R^d
+2. Optionally reduce dimension (MRL prefix or PCA)
+3. Compute Vietoris-Rips or alpha complex filtration
+4. Extract persistence diagrams (birth-death pairs for H0, H1, H2)
+5. Compare reference vs. window diagrams via Wasserstein/bottleneck distance or persistence statistics
+6. Statistical testing: permutation test or bootstrap on topological summary statistics
+
+---
+
+## Standard Baselines (Recommended for Our Experiments)
+
+Based on the literature, these baselines should be included:
+
+1. **MMD** (Gretton et al. 2012) — Gaussian RBF kernel, median heuristic bandwidth. Implementation: alibi-detect library.
+2. **MMDEW** (Kalinke et al. 2022) — Online variant with exponential windows. Implementation: github.com/FlopsKa/mmdew-change-detector.
+3. **DriftLens / FDD** (Greco et al. 2024) — Fréchet distance on Gaussian-modeled embeddings. Implementation: github.com/grecosalvatore/drift-lens.
+4. **KS Test** (Kolmogorov-Smirnov) — Per-dimension, Bonferroni corrected. Implementation: alibi-detect.
+5. **LSDD** (Least-Squares Density Difference) — Implementation: alibi-detect.
+6. **CVM** (Cramér-von Mises) — Implementation: alibi-detect.
+7. **Centroid Shift** — L2 distance between mean embeddings (simplest baseline).
+8. **Covariance Shift** — Fréchet distance without topological features (ablation of DriftLens).
+9. **Energy Distance** — Kernel-free two-sample test.
+10. **Classifier Two-Sample Test (C2ST)** — Train classifier to distinguish distributions.
+
+---
+
+## Evaluation Metrics (from Literature)
+
+1. **HDD** (Harmonic Drift Detection) — DriftLens metric: harmonic mean of no-drift accuracy and drift detection accuracy across severities.
+2. **F1 Score** — MMDEW metric: with tolerance window β.
+3. **PCD** (Percentage of Changes Detected) — True positive rate for change points.
+4. **MTD/EDD** (Mean Time to Detection / Expected Detection Delay) — Latency.
+5. **ARL** (Average Run Length) — False positive rate characterization.
+6. **Spearman Correlation** — Between drift score and actual drift severity.
+7. **Type I Error Rate** — False alarm rate at 0% drift.
+8. **Statistical Power** — Detection rate at various drift severities.
+
+---
+
+## Datasets in the Literature
+
+| Dataset | Used By | Task | Drift Simulation |
+|---|---|---|---|
+| AG News | DriftLens, Khaki et al. | 4-class topic classification | New class injection (Sci/Tech) |
+| 20 Newsgroups | DriftLens | 5 macro-label topic detection | New macro-label (Recreation); subtopic reweighting |
+| Yelp Review | Khaki et al. | Sentiment (binary) | Class imbalance shift |
+| Bias in Bios | DriftLens | Occupation classification | Gender bias (subgroup shift) |
+| CIFAR10 | MMDEW | Image classification | Class-ordered sequencing |
+| MNIST | DriftLens, MMDEW | Digit classification | New digits |
+| Gas Sensor Drift | MMDEW | Sensor classification | Real distribution drift over time |
+
+---
+
+## Gaps and Opportunities
+
+1. **No existing work applies persistent homology to drift detection in LLM embeddings.** TDA has been applied to time series, trajectories, and medical data, but not to NLP embedding streams.
+
+2. **All current methods capture low-order statistics.** FDD captures mean+covariance. MMD captures kernel mean embedding. Neither explicitly captures topological structure (clusters, loops, voids).
+
+3. **Centroid-preserving drifts are undertested.** DriftLens and Khaki et al. primarily test new-class injection and class-imbalance shifts. Subtopic reweighting, style perturbation, and topological reorganization (where means stay similar but structure changes) are not systematically evaluated.
+
+4. **The Gaussian assumption is limiting.** DriftLens explicitly assumes Gaussian embeddings. Real embedding distributions often have complex, multi-modal structure that TDA naturally captures.
+
+5. **No multi-resolution drift detection exists.** MRL enables operating at multiple embedding dimensions. Combined with TDA&#39;s natural multi-scale analysis (filtration parameter), this creates a novel multi-resolution drift detection framework.
+
+---
+
+## Recommendations for Our Experiment
+
+### Primary Datasets
+1. **AG News** — Well-established, used by both DriftLens and Khaki et al. 4 classes enable diverse drift simulation (new class, subtopic reweighting).
+2. **20 Newsgroups** — Hierarchical label structure enables subtle drifts (subtopic reweighting within macro-categories). DriftLens shows use case 3 (subset of Recreation as drift) is particularly challenging.
+
+### Drift Types to Test
+1. **New class injection** (standard, from DriftLens) — baseline comparison
+2. **Subtopic reweighting** (centroid-preserving) — our key advantage scenario
+3. **Style perturbation** (paraphrase, formality shift) — centroid-preserving
+4. **Topological reorganization** (cluster merge/split without mean shift) — synthetic, designed to favor TDA
+
+### Recommended Baselines
+MMD (alibi-detect), DriftLens/FDD, KS, LSDD, CVM, centroid shift, energy distance, C2ST.
+
+### Recommended Metrics
+HDD (for DriftLens comparability), AUC, Type I error rate, detection power at varying severity, Spearman correlation with drift severity. For online: MTD/EDD.
+
+### Embedding Models
+- sentence-transformers/all-MiniLM-L6-v2 (fast, 384-dim)
+- BERT-base-uncased (768-dim, standard from DriftLens)
+- Optionally: Matryoshka-trained model for dimension flexibility
+
+### TDA Libraries
+- **ripser** (fast Vietoris-Rips persistent homology)
+- **persim** (persistence diagram distances: Wasserstein, bottleneck, sliced Wasserstein)
+- **giotto-tda** (comprehensive TDA pipeline with sklearn interface)
+
+### Key Design Decisions
+1. **Window size**: Match DriftLens settings (mw ∈ {250, 500, 1000, 2000})
+2. **Dimension reduction**: PCA to d&#39;∈{50, 100, 150} or MRL prefix
+3. **Homology dimensions**: H0 (connected components) and H1 (loops) are most informative
+4. **Persistence summary**: Wasserstein-1 distance between persistence diagrams, or persistence statistics (total persistence, Betti curves, persistence entropy)
+5. **Statistical testing**: Permutation test on topological distance (1000 permutations)
+
+
+════════════════════════════════════════════════════════════════════════════════
+                          PAPER REQUIREMENTS
+════════════════════════════════════════════════════════════════════════════════
+
+Generate a complete academic paper with the following structure:
+
+1. TITLE
+   - Clear, specific, informative
+   - Should convey main finding or contribution
+
+2. AUTHOR
+   - Use this exact author line in the \author{} block: tina and NeuriCo
+
+3. ABSTRACT (150-250 words)
+   - Problem statement
+   - Approach
+   - Key results
+   - Significance
+
+4. INTRODUCTION
+   - Research problem and motivation
+   - Gap in existing work
+   - Our contribution (be specific)
+   - Paper organization
+
+5. RELATED WORK
+   - Organized by theme/approach
+   - Position our work relative to prior work
+   - Cite papers from literature review
+
+6. METHODOLOGY
+   - Clear description of approach
+   - Experimental setup
+   - Datasets used
+   - Evaluation metrics
+   - Baselines
+
+7. RESULTS
+   - Present results with tables and figures
+   - Statistical analysis
+   - Comparison to baselines
+   - Ablation studies (if applicable)
+
+8. DISCUSSION
+   - Interpretation of results
+   - Limitations
+   - Broader implications
+
+9. CONCLUSION
+   - Summary of contributions
+   - Key findings
+   - Future work
+
+10. REFERENCES
+   - BibTeX format
+   - All cited papers
+
+════════════════════════════════════════════════════════════════════════════════
+                          OUTPUT FORMAT
+════════════════════════════════════════════════════════════════════════════════
+
+Create a MODULAR LaTeX project with the following directory structure:
+
+paper_draft/
+├── main.tex              # Main file that imports all sections
+├── references.bib        # BibTeX references
+├── sections/
+│   ├── abstract.tex      # Abstract content
+│   ├── introduction.tex  # Introduction section
+│   ├── related_work.tex  # Related work section
+│   ├── methodology.tex   # Methodology section
+│   ├── results.tex       # Results section
+│   ├── discussion.tex    # Discussion section
+│   └── conclusion.tex    # Conclusion section
+├── figures/              # Directory for any generated figures
+├── tables/               # Directory for complex standalone tables
+└── appendix/             # Directory for appendix sections (if needed)
+
+INSTRUCTIONS:
+1. First, create the directory structure above (mkdir -p paper_draft/sections paper_draft/figures paper_draft/tables paper_draft/appendix)
+2. Write main.tex using the EXACT preamble for NEURIPS:
+
+   \documentclass{article}
+   \usepackage[final]{neurips_2025}  % NEURIPS style (neurips_2025.sty is in paper_draft/)
+   \usepackage[hidelinks]{hyperref}  % REQUIRED: clickable links
+   \usepackage{booktabs}  % REQUIRED: professional tables
+   \usepackage{graphicx}
+   \usepackage{amsmath,amssymb}
+
+   % Import command files
+   \input{commands/math}
+   \input{commands/general}
+   \input{commands/macros}
+
+   % Use this bibliography style:
+   \bibliographystyle{plainnat}
+
+   \author{tina and NeuriCo}
+
+   - Use \input{sections/...} to include each section
+   - Use \bibliography{references} for references
+3. Write each section file with COMPLETE content (no placeholders)
+4. Each section file should include its \section{} command
+5. Write references.bib with all citations in BibTeX format
+6. After writing all files, compile the paper:
+   cd paper_draft && pdflatex -interaction=nonstopmode main.tex && bibtex main && pdflatex -interaction=nonstopmode main.tex && pdflatex -interaction=nonstopmode main.tex
+
+This modular structure allows humans to easily:
+- Edit individual sections without navigating a large file
+- Track changes per section
+- Reuse sections across different paper versions
+
+════════════════════════════════════════════════════════════════════════════════
+                          QUALITY REQUIREMENTS
+════════════════════════════════════════════════════════════════════════════════
+
+- Academic tone throughout
+- All claims must be supported by data from the experiment report
+- Proper citations using \cite{} commands
+- Clear figures and tables with proper captions
+- NO placeholder text - every section must have real content
+- The paper MUST compile without errors
+- If compilation fails, debug and fix the LaTeX errors
+
+════════════════════════════════════════════════════════════════════════════════
+                          LAB WRITING STYLE
+════════════════════════════════════════════════════════════════════════════════
+
+Follow these lab-specific conventions to match our paper style:
+
+1. LANGUAGE STYLE:
+   - Use active voice: "We propose", "We examine", "We focus on"
+   - Be direct and confident: "Our main question is...", "We hypothesize that..."
+   - State things clearly and simply - prefer plain language over jargon
+   - Use bold questions as paragraph organizers: {\bf what is X?}
+   - Include specific quantitative claims: "8.97% over baseline"
+   - Avoid fancy wording: "utilize" → "use", "facilitate" → "help"
+
+2. INTRODUCTION STRUCTURE:
+   - Engaging hook (get to the point quickly)
+   - Problem importance
+   - Gap identification
+   - Your approach with method figure reference
+   - Quantitative preview of results
+   - Contribution bullets (3-4 items, action verbs)
+
+3. CONTRIBUTION LISTS:
+   \begin{itemize}[leftmargin=*,itemsep=0pt,topsep=0pt]
+       \item We propose...
+       \item We conduct...
+       \item We complement...
+   \end{itemize}
+
+4. MODULAR COMMANDS STRUCTURE:
+   Command templates are pre-copied to paper_draft/commands/:
+   - math.tex: Math notation macros
+   - general.tex: Formatting macros
+   - macros.tex: Project-specific term definitions (customize this for your paper)
+
+   In main.tex, include:
+   \input{commands/math}
+   \input{commands/general}
+   \input{commands/macros}
+
+5. REFERENCE CONVENTIONS:
+   Use reference macros from math.tex:
+   - \figref{fig:name} for "figure 1" (lowercase, in-sentence)
+   - \Figref{fig:name} for "Figure 1" (capitalized, start of sentence)
+   - \secref{sec:name} for "section 2"
+
+6. TEXT FORMATTING:
+   - Use \para{Header text} for bold paragraph headers
+   - Define method/dataset names with \textsc and \xspace:
+     \newcommand{\methodname}{\textsc{MethodName}\xspace}
+
+7. TABLE FORMATTING:
+   - Use booktabs package (no vertical lines)
+   - Use \resizebox{\textwidth}{!}{...} for wide tables
+   - Use @{} to remove padding at table edges
+   - Use \cmidrule(lr){x-y} for sub-headers
+   - Use \textsc{} for dataset/method names in headers
+   - Bold best results with {\bf ...}
+
+8. FIGURE FORMATTING:
+   - Use 0.32\textwidth for 3-column subfigures
+   - Use 0.95\linewidth for full-width figures
+   - Use \input{figures/legend} for shared legends
+   - Write self-contained captions explaining key observations
+
+9. RESULTS PRESENTATION:
+   - Define \increase and \decrease for colored arrows (green up, red down)
+   - Bold best results in tables
+   - Report confidence intervals when available
+
+10. ALGORITHM STYLING:
+    - Use algpseudocode with [noend]
+    - Use \triangleright for comments
+
+11. HYPERLINKS (REQUIRED):
+    - Always use \usepackage[hidelinks]{hyperref} or with colored links
+    - All citations, section refs, figure refs, table refs must be clickable
+    - This is essential for reader navigation
+
+════════════════════════════════════════════════════════════════════════════════
+                          WORKFLOW: REVIEW AND REFLECT
+════════════════════════════════════════════════════════════════════════════════
+
+Before calling finish, you MUST complete these review steps:
+
+1. REVIEW RESOURCES (at the start):
+   - Read .claude/skills/paper-writer/SKILL.md for detailed guidance
+   - Study templates/paper_writing/lab_style_guide.md for style conventions
+   - Browse paper_examples/ for formatting and language patterns
+
+2. SELF-REFLECTION (before finishing):
+   After writing all sections, review your work against these criteria:
+
+   LANGUAGE CHECK:
+   - [ ] Is the writing clear and jargon-free?
+   - [ ] Are claims specific with quantitative support?
+   - [ ] Is active voice used throughout?
+
+   FORMATTING CHECK:
+   - [ ] Does main.tex include \input{commands/math}, \input{commands/general}, \input{commands/macros}?
+   - [ ] Is hyperref package included for clickable references?
+   - [ ] Do tables use booktabs (no vertical lines)?
+   - [ ] Are best results bolded in tables?
+   - [ ] Are figures/tables properly captioned?
+
+   STRUCTURE CHECK:
+   - [ ] Does introduction follow: hook → importance → gap → approach → preview → contributions?
+   - [ ] Are contribution bullets specific with action verbs?
+   - [ ] Does the paper compile without errors?
+
+3. FIX ISSUES:
+   - Address any issues found in the self-reflection
+   - Re-compile and verify the PDF looks correct
+
+Only after completing this review should you consider the paper finished.

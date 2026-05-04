@@ -1,0 +1,15 @@
+Deployed language models experience distribution drift in their input streams, degrading performance silently.
+Existing drift detectors rely on low-order statistics---means, covariances, or kernel embeddings---and
+fail when drift preserves these quantities but alters the geometric structure of the embedding space.
+We present the first systematic evaluation of persistent homology for drift detection in LLM embedding streams.
+We design three centroid-preserving drift scenarios (subtopic reweighting, style perturbation, and geometric
+reorganization) that are invisible or near-invisible to conventional detectors, and evaluate 8 topological
+features against 6 classical baselines across 2 datasets, 2 embedding models, and 5 random seeds.
+Our key finding is that Wasserstein distance on $H_0$ persistence diagrams achieves AUC = 0.858 on geometric
+reorganization drift, significantly outperforming the best classical baseline (MMD-RBF, AUC = 0.782,
+$p < 0.001$). However, the advantage is scenario-specific: classical methods outperform topological features
+on subtopic reweighting drift, and all methods show only moderate power on style perturbation.
+We provide comprehensive ablations over window size, subsample size, and PCA dimensionality, and show that
+topological methods are computationally feasible for real-time monitoring at 37--45~ms per window.
+Our results establish when topological drift detection helps and when it does not, offering practitioners
+a principled basis for choosing detection methods.

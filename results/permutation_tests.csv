@@ -1,0 +1,16 @@
+method,drift_type,auc_mean,auc_std,p_value,significant
+wasserstein_h0,geo_reorg,0.858,0.0971905345185425,0.0,True
+wasserstein_h0,style_perturb,0.6335000000000001,0.10364723826518485,0.0,True
+wasserstein_h0,subtopic_reweight,0.6275000000000001,0.08110949389559767,0.0,True
+wasserstein_h1,geo_reorg,0.6025000000000001,0.09512491787118664,0.0,True
+wasserstein_h1,style_perturb,0.686,0.0938296328459192,0.0,True
+wasserstein_h1,subtopic_reweight,0.6405000000000001,0.08387341652752675,0.0,True
+mmd_rbf,geo_reorg,0.7825,0.06106349154773254,0.0,True
+mmd_rbf,style_perturb,0.5855,0.10499880951706071,0.0,True
+mmd_rbf,subtopic_reweight,0.722,0.11625833303466897,0.0,True
+energy_distance,geo_reorg,0.7175,0.06722164829874379,0.0,True
+energy_distance,style_perturb,0.591,0.10487611739571598,0.0,True
+energy_distance,subtopic_reweight,0.7175,0.11742550830207207,0.0,True
+centroid_shift,geo_reorg,0.6545,0.0608666575392472,0.0,True
+centroid_shift,style_perturb,0.583,0.11331813623599711,0.002,True
+centroid_shift,subtopic_reweight,0.7165000000000001,0.13210885662967492,0.0,True
