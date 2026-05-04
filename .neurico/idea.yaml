@@ -1,0 +1,272 @@
+idea:
+  title: 'Topological Drift Detection for LLM Embedding Streams: Multi-Dataset Evaluation
+    with Rigorous Baselines'
+  domain: machine_learning
+  hypothesis: 'Persistent-homology-based summaries of embedding point clouds can detect
+
+    distribution drift in deployed LLM input streams more sensitively than
+
+    conventional unsupervised drift detectors (centroid shift, covariance shift,
+
+    MMD, energy distance, classifier two-sample tests), specifically when drift
+
+    alters geometric or topological structure without large changes in low-order
+
+    statistics. This advantage is most pronounced for centroid-preserving drifts
+
+    such as subtopic reweighting, style perturbation, and topological reorganization.
+
+    '
+  background:
+    description: "This is a REVISION of prior work addressing peer review feedback.\
+      \ The key\nimprovements required are:\n\n1. MULTIPLE DATASETS AND MODELS: Use\
+      \ at least 2 datasets (AG News AND\n   20 Newsgroups) and 2 embedding models\
+      \ (all-MiniLM-L6-v2 AND a second\n   model like BERT-base or E5-small) to avoid\
+      \ dataset/model-specific conclusions.\n\n2. HARDER DRIFT SCENARIOS: Beyond trivial\
+      \ topic drift, include:\n   - Within-topic subtopic reweighting (preserves centroid\
+      \ approximately)\n   - Synonym/style perturbation drift (preserves centroid\
+      \ and covariance)\n   - Centroid-preserving geometric reorganization on real\
+      \ data\n   These bridge the gap between trivial class-separable drifts and synthetic\
+      \ experiments.\n\n3. STRONGER BASELINES: Add energy distance, classifier-based\
+      \ two-sample test\n   (logistic regression discriminator), and persistence landscapes/sliced\n\
+      \   Wasserstein as both non-TDA geometry-aware baselines and stronger TDA features.\n\
+      \n4. ABLATION STUDIES: Systematically vary window size (50, 100, 200, 400),\n\
+      \   TDA subsample size (40, 80, 160), and PCA dimensionality (20, 50, 100, raw)\n\
+      \   before persistent homology. Report mean +/- std across seeds.\n\n5. PROPER\
+      \ STATISTICS: Use AUC with confidence intervals and permutation-based\n   hypothesis\
+      \ tests instead of separability ratios. Clearly document FPR\n   calibration\
+      \ (target 5% via 95th percentile on reference windows, report\n   realized FPR\
+      \ on held-out no-drift windows).\n\n6. RUNTIME ACCOUNTING: Report END-TO-END\
+      \ per-window cost for TDA methods,\n   including persistence diagram computation\
+      \ time (not just feature extraction).\n\nIMPORTANT: Address ALL of the above.\
+      \ The prior version was rated \"workshop-level\"\nbecause it only used one dataset,\
+      \ one model, trivially separable drifts, and\nhad inconsistent reporting. This\
+      \ version must be substantially stronger.\n"
+    papers:
+    - url: https://arxiv.org/abs/2205.13147
+      description: A practical review of topological data analysis for machine learning
+    - url: https://arxiv.org/abs/2105.03468
+      description: Survey on persistent homology in machine learning applications
+    - url: https://arxiv.org/abs/2007.01882
+      description: Drift detection and distribution shift in ML systems
+    - url: https://arxiv.org/abs/2309.03831
+      description: Amazon MMD on BERT embeddings (3-year production study)
+    - url: https://arxiv.org/abs/2205.12706
+      description: 'MMDEW: streaming MMD with exponential windows'
+    - url: https://arxiv.org/abs/2406.17813
+      description: 'DriftLens: unsupervised concept drift detection'
+    datasets:
+    - name: AG News
+      source: Hugging Face datasets
+      description: '4-class news topic dataset. Use for topic drift AND within-topic
+
+        subtopic reweighting experiments.
+
+        '
+      size: 120K samples
+    - name: 20 Newsgroups
+      source: scikit-learn / Hugging Face
+      description: '20-class newsgroup dataset with finer-grained categories. Harder
+
+        separation between related groups. Use for domain drift and style
+
+        perturbation experiments.
+
+        '
+      size: 18K samples
+  methodology:
+    approach: 'Multi-dataset, multi-model comparative study with rigorous ablations,
+
+      proper statistical testing, and complete runtime accounting.
+
+      '
+    steps:
+    - 'Embed AG News and 20 Newsgroups with two models: all-MiniLM-L6-v2 AND paraphrase-MiniLM-L3-v2
+      (or another lightweight model)'
+    - Cache all embeddings to disk (npz) to avoid recomputation across experiments
+    - 'Create 7 drift scenarios per dataset: (1) abrupt topic, (2) gradual topic,
+      (3) domain/source shift, (4) centroid-preserving subtopic reweighting, (5) style
+      perturbation via synonym replacement, (6) geometric reorganization, (7) no-drift
+      control'
+    - 'For centroid-preserving drifts: shift subtopic proportions within a class such
+      that mean embedding changes by <5% while distribution geometry changes substantially'
+    - Partition into windows (default 100 samples). Use 10 reference windows for threshold
+      calibration at 95th percentile (targeting 5% FPR)
+    - 'Compute classical baselines: centroid shift, covariance shift, MMD (RBF kernel),
+      energy distance, kNN distance (k=5,10), classifier two-sample test (logistic
+      regression on reference vs test)'
+    - 'Compute TDA features: persistence entropy H0/H1, Wasserstein distance on diagrams
+      H0/H1, Betti curves, persistence landscapes (first 3 landscapes), PHD'
+    - Apply PCA reduction (50 dims) before TDA by default; ablate over 20/50/100/raw
+    - Subsample 100 points per window for TDA by default; ablate over 40/80/160
+    - Run all methods across 5 random seeds. Report AUC mean +/- std with 95% CI
+    - For each TDA method, report TOTAL per-window runtime including diagram computation
+    - 'Run ablation: window size in {50, 100, 200, 400} x subsample in {40, 80, 160}
+      x PCA dims in {20, 50, 100, raw}'
+    - 'For synthetic topology-only drift: report AUC and permutation test p-values
+      (1000 permutations), not separability ratios'
+    - 'Generate comprehensive figures: (a) AUC heatmap by method x drift type x dataset,
+      (b) ablation sensitivity plots, (c) runtime breakdown bar chart, (d) FPR calibration
+      plot showing target vs realized'
+    baselines:
+    - Centroid mean shift (L2 distance between window means)
+    - Covariance shift (Frobenius norm of covariance difference)
+    - Maximum mean discrepancy (MMD with RBF kernel, bandwidth=median heuristic)
+    - Energy distance (nonparametric two-sample divergence)
+    - kNN distance shift (mean kNN distance change, k=5)
+    - Classifier two-sample test (logistic regression AUC as drift score)
+    - Persistence entropy H0 and H1
+    - Wasserstein distance on persistence diagrams H0 and H1
+    - Persistence landscapes (L2 distance between first 3 landscapes)
+    - PHD (persistent homology dimension)
+    - Betti curve distance
+    metrics:
+    - AUC (primary metric, with 95% confidence intervals across seeds)
+    - Detection delay (windows from drift onset to first alarm)
+    - False positive rate (realized FPR on held-out no-drift windows)
+    - Permutation test p-value (for synthetic topology-only experiments)
+    - End-to-end runtime per window (including all preprocessing)
+    - Runtime breakdown (embedding lookup, PCA, diagram computation, feature extraction)
+  constraints:
+    compute: cpu_only
+    time_limit: 10800
+    memory: 16GB
+    budget: $100
+    dependencies:
+    - numpy
+    - pandas
+    - scikit-learn
+    - scipy
+    - matplotlib
+    - seaborn
+    - ripser
+    - persim
+    - giotto-tda
+    - sentence-transformers
+    - datasets
+    - tqdm
+    - nlpaug
+  expected_outputs:
+  - type: metrics
+    format: json
+    fields:
+    - dataset
+    - model
+    - method
+    - drift_type
+    - window_size
+    - subsample_size
+    - pca_dim
+    - seed
+    - auc
+    - auc_ci_low
+    - auc_ci_high
+    - detection_delay
+    - fpr_realized
+    - runtime_total_ms
+    - runtime_diagram_ms
+    - runtime_feature_ms
+    description: Full experimental results with confidence intervals and runtime breakdown
+  - type: visualization
+    format: png
+    description: 'Required plots:
+
+      1. AUC heatmap: method (rows) x drift_type (cols), separate panel per dataset/model
+
+      2. Ablation plots: AUC vs window_size, AUC vs subsample_size, AUC vs pca_dim
+
+      3. Runtime breakdown: stacked bar chart showing diagram vs feature time per
+      TDA method
+
+      4. FPR calibration: target (5%) vs realized FPR per method
+
+      5. Detection delay vs FPR trade-off curves
+
+      6. Synthetic experiment: AUC with error bars + permutation p-values
+
+      7. Per-seed variance comparison (box plots of AUC across seeds by method)
+
+      '
+  - type: data
+    format: csv
+    description: 'Raw results CSV with all experimental conditions and metrics.
+
+      One row per (dataset, model, method, drift_type, window_size,
+
+      subsample_size, pca_dim, seed) combination.
+
+      '
+  - type: report
+    format: markdown
+    description: 'Comprehensive analysis including:
+
+      - Experimental design with clear description of all 7 drift scenarios
+
+      - Main results table with AUC mean +/- std across all conditions
+
+      - Ablation analysis with sensitivity conclusions
+
+      - FPR calibration analysis (target vs realized, explanation of any discrepancy)
+
+      - Complete runtime accounting with practical deployment recommendations
+
+      - Statistical significance: which differences are significant (permutation tests)
+
+      - When TDA helps vs when it doesn''t (with specific conditions identified)
+
+      - Limitations clearly stated
+
+      - Comparison to prior version noting what improved
+
+      '
+  evaluation_criteria:
+  - Experiments run on at least 2 datasets AND 2 embedding models
+  - At least 2 centroid-preserving drift scenarios are included on real data
+  - Energy distance and classifier two-sample test are included as baselines
+  - Persistence landscapes included as a stronger TDA feature
+  - Ablation over window size, subsample size, and PCA dims is complete
+  - AUC reported with 95% confidence intervals (mean +/- 1.96*std/sqrt(n_seeds))
+  - 'FPR calibration clearly documented: target vs realized, with explanation'
+  - Runtime includes end-to-end TDA cost (diagram + features), not just features
+  - Synthetic experiment uses permutation tests or AUC, not separability ratios
+  - Results reproducible across 5 random seeds
+  - All figures and tables are internally consistent (no mismatched numbers)
+  - Code runs end-to-end within 3 hours on CPU and produces all expected outputs
+  metadata:
+    author: tina
+    tags:
+    - topological-data-analysis
+    - persistent-homology
+    - drift-detection
+    - llm-monitoring
+    - embedding-space
+    - trustworthy-ai
+    - continuous-monitoring
+    - ablation-study
+    - multi-dataset
+    priority: high
+    estimated_duration: 3 hours
+    notes: 'This is v2 addressing peer review feedback. Key differences from v1:
+
+      - Multiple datasets and embedding models (not just AG News + MiniLM)
+
+      - Harder centroid-preserving drifts on real data
+
+      - Stronger baselines (energy distance, classifier two-sample)
+
+      - Stronger TDA features (persistence landscapes)
+
+      - Systematic ablations with proper confidence intervals
+
+      - Permutation tests instead of separability ratios
+
+      - Complete runtime accounting including diagram computation
+
+      - Consistent reporting across all tables and figures
+
+      '
+    idea_id: topological_drift_detection_fo_20260504_172609_d01d16d7
+    created_at: '2026-05-04T17:26:09.478813'
+    status: submitted
+    github_repo_name: topo-drift-llm-embed-d452
+    github_repo_url: https://github.com/Tina-realm/topo-drift-llm-embed-d452
